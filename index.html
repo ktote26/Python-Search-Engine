@@ -1,0 +1,112 @@
+from flask import Flask, request, jsonify
+import re
+from collections import defaultdict
+
+app = Flask(__name__)
+
+# Sample documents for our search engine
+documents = [
+    {
+        'id': 1,
+        'title': 'Introduction to Python Programming',
+        'content': 'Python is a high-level programming language known for its simplicity and readability. It is widely used in web development, data analysis, artificial intelligence, and scientific computing.',
+        'url': '/docs/python-intro'
+    },
+    # ... (other documents from the previous example)
+]
+
+# Create an inverted index for faster searching
+inverted_index = defaultdict(list)
+
+def build_index():
+    """Build an inverted index from the documents"""
+    for doc in documents:
+        # Simple tokenization - split by word and remove punctuation
+        words = re.findall(r'\w+', doc['title'].lower() + ' ' + doc['content'].lower())
+        for word in set(words):  # Use set to avoid duplicate entries for the same document
+            inverted_index[word].append(doc['id'])
+
+# Build the index when the application starts
+build_index()
+
+# HTML template as a string
+HTML_TEMPLATE = """
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Python Search Engine</title>
+    <style>
+        /* Add all the CSS from the previous example here */
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>PySearch</h1>
+            <div class="tagline">A simple search engine built with Python</div>
+        </header>
+        
+        <div class="search-container">
+            <div class="search-box">
+                <input type="text" class="search-input" placeholder="Enter your search query..." id="searchInput">
+                <button class="search-button" id="searchButton">Search</button>
+            </div>
+        </div>
+        
+        <div class="loader" id="loader">
+            <div class="loader-spinner"></div>
+        </div>
+        
+        <div class="results-container" id="resultsContainer">
+            <!-- Results will be displayed here -->
+        </div>
+        
+        <footer>
+            <p>© 2023 PySearch - Built with Flask</p>
+        </footer>
+    </div>
+
+    <script>
+        // Add all the JavaScript from the previous example here
+    </script>
+</body>
+</html>
+"""
+
+@app.route('/')
+def home():
+    return HTML_TEMPLATE
+
+@app.route('/search')
+def search():
+    query = request.args.get('q', '')
+    if not query:
+        return jsonify({'results': [], 'query': query})
+    
+    # Simple search logic using the inverted index
+    query_words = re.findall(r'\w+', query.lower())
+    result_ids = set()
+    
+    for word in query_words:
+        if word in inverted_index:
+            result_ids.update(inverted_index[word])
+    
+    # Rank results by number of query word matches
+    ranked_results = []
+    for doc_id in result_ids:
+        doc = next((d for d in documents if d['id'] == doc_id), None)
+        if doc:
+            # Count matches in title and content
+            title_matches = sum(1 for word in query_words if word in doc['title'].lower())
+            content_matches = sum(1 for word in query_words if word in doc['content'].lower())
+            score = title_matches * 2 + content_matches  # Weight title matches more
+            ranked_results.append((score, doc))
+    
+    # Sort by score (descending)
+    ranked_results.sort(key=lambda x: x[0], reverse=True)
+    results = [doc for score, doc in ranked_results]
+    
+    return jsonify({'results': results, 'query': query})
+
+if __name__ == '__main__':
+    app.run(debug=True)
